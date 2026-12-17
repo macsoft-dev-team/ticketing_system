@@ -2,7 +2,7 @@ const express = require("express");
 const authenticate = require("../middleware/authenticate");
 
 const router = express.Router();
-const { login } = require("../middleware/login");
+const { login, logout } = require("../middleware/login");
 const { register } = require("../middleware/register");
 const { updatePassword } = require("../middleware/updatePassword");
 const { forgotPassword, verifyResetCode, resetPassword } = require("../middleware/forgotPassword");
@@ -43,6 +43,8 @@ const vfdTelemetry = require("./vfdTelemetry");
 const configRoutes = require("./config");
 
 router.post("/auth/login", login);
+router.post("/auth/mobile/login", login);
+router.post("/auth/logout", authenticate, logout);
 router.post("/auth/register", register);
 router.post("/auth/update-password", authenticate, updatePassword);
 router.post("/auth/forgot-password", forgotPassword);

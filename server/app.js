@@ -81,6 +81,8 @@ io.use(async (socket, next) => {
         name: true,
         role: true,
         centerCode: true,
+        activeSessionToken: true,
+        activeSessionExpiresAt: true,
         State: { select: { id: true, name: true, stateCode: true } },
         states: { select: { id: true, name: true, stateCode: true } },
       }
@@ -88,6 +90,17 @@ io.use(async (socket, next) => {
 
     if (!user) {
        return next(new Error("Authentication error: User not found"));
+    }
+
+    if (decoded.clientType === "mobile") {
+      if (
+        !decoded.sessionId ||
+        user.activeSessionToken !== decoded.sessionId ||
+        !user.activeSessionExpiresAt ||
+        user.activeSessionExpiresAt <= new Date()
+      ) {
+        return next(new Error("Authentication error: Session invalid or expired"));
+      }
     }
 
     // Set user information on socket
