@@ -1,10 +1,11 @@
-import { Plus, Search, Filter, X, ChevronDown, FileSpreadsheet, Loader2 } from "lucide-react";
+import { Plus, Search, Filter, X, ChevronDown, FileSpreadsheet, Loader2, Calendar } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { useState, useEffect, useCallback } from "react";
 import { NavLink, useSearchParams } from "react-router-dom";
 import useTickets from "../../../lib/hooks/useTickets";
 import useAuth from "../../../lib/hooks/useAuth";
 import { useToast } from "../../../components/ui/toast";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "../../../components/ui/dialog";
 import { exportTicketsToExcel } from "../../../lib/utils/ticketExportUtils";
 import { useDebounce } from "../../../lib/hooks/ticketHooks";
 
@@ -13,14 +14,50 @@ export default function Header() {
     const { user } = useAuth();
     const { addToast } = useToast();
     const [isExporting, setIsExporting] = useState(false);
+    const [isExportModalOpen, setIsExportModalOpen] = useState(false);
+    const todayDateStr = new Date().toLocaleDateString('en-CA');
+    const [exportMode, setExportMode] = useState('single'); // 'single' | 'range'
+    const [exportDate, setExportDate] = useState(todayDateStr);
+    const [exportStartDate, setExportStartDate] = useState(todayDateStr);
+    const [exportEndDate, setExportEndDate] = useState(todayDateStr);
+    const [exportStatus, setExportStatus] = useState('');
+    const [exportValidationError, setExportValidationError] = useState('');
     const [searchParams, setSearchParams] = useSearchParams();
     const isMacsoftRole = user && ['MACSOFT_ADMIN', 'MACSOFT_HEAD', 'MACSOFT_SUPPORT'].includes(user.role);
 
+    const handleOpenExportModal = () => {
+        setExportValidationError('');
+        setIsExportModalOpen(true);
+    };
+
     const handleExport = async () => {
         if (isExporting) return;
+        setExportValidationError('');
+
+        if (exportMode === 'single') {
+            if (!exportDate) {
+                setExportValidationError('Please select a date to export.');
+                return;
+            }
+        } else {
+            if (!exportStartDate || !exportEndDate) {
+                setExportValidationError('Please select both start date and end date.');
+                return;
+            }
+            if (exportStartDate > exportEndDate) {
+                setExportValidationError('Start date cannot be after end date.');
+                return;
+            }
+        }
+
         try {
             setIsExporting(true);
-            const result = await exportTicketsToExcel({ user });
+            const exportParams = exportMode === 'single'
+                ? { date: exportDate, status: exportStatus || undefined, user }
+                : { startDate: exportStartDate, endDate: exportEndDate, status: exportStatus || undefined, user };
+
+            const result = await exportTicketsToExcel(exportParams);
+            setIsExportModalOpen(false);
             if (addToast) {
                 addToast({
                     title: "Excel Export Completed",
@@ -383,26 +420,26 @@ export default function Header() {
                             {isMobileMenuOpen ? <X className="w-5 h-5" /> : <Filter className="w-5 h-5" />}
                         </motion.button>
 
-                    {/* Export Today Excel Button (Macsoft roles only) */}
+                    {/* Export Excel Button (Macsoft roles only) */}
                     {isMacsoftRole && (
                         <motion.button
                             variants={buttonVariants}
                             whileHover={!isExporting ? "hover" : {}}
                             whileTap={!isExporting ? "tap" : {}}
-                            onClick={handleExport}
+                            onClick={handleOpenExportModal}
                             disabled={isExporting}
                             initial={{ opacity: 0, scale: 0.9 }}
                             animate={{ opacity: 1, scale: 1 }}
                             transition={{ delay: 0.45 }}
                             className="flex items-center cursor-pointer gap-1 sm:gap-2 px-3 sm:px-4 py-2 text-sm font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg shadow-sm hover:shadow-md transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
-                            title="Export Today's Tickets to Excel (Summary, Open, In Progress, Closed)"
+                            title="Export Tickets to Excel by Date or Date Range"
                         >
                             {isExporting ? (
                                 <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
                             ) : (
                                 <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
                             )}
-                            <span className="hidden sm:inline">Export Today</span>
+                            <span className="hidden sm:inline">Export</span>
                             <span className="sm:hidden">Export</span>
                         </motion.button>
                     )}
@@ -538,8 +575,8 @@ export default function Header() {
                                 <div className="pt-2">
                                     <button
                                         onClick={() => {
-                                            handleExport();
                                             setIsMobileMenuOpen(false);
+                                            handleOpenExportModal();
                                         }}
                                         disabled={isExporting}
                                         className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg shadow-sm transition-all duration-200 disabled:opacity-50"
@@ -549,7 +586,7 @@ export default function Header() {
                                         ) : (
                                             <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
                                         )}
-                                        <span>Export Today's Tickets (.xlsx)</span>
+                                        <span>Export Tickets (.xlsx)</span>
                                     </button>
                                 </div>
                             )}
@@ -557,6 +594,162 @@ export default function Header() {
                     </motion.div>
                 )}
             </AnimatePresence>
+
+            {/* Export Tickets Date / Date Range Dialog */}
+            <Dialog open={isExportModalOpen} onOpenChange={setIsExportModalOpen}>
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2 text-gray-900">
+                            <FileSpreadsheet className="w-5 h-5 text-emerald-600" />
+                            Export Tickets to Excel
+                        </DialogTitle>
+                        <DialogDescription className="text-gray-500">
+                            Select a specific date or a date range to export ticket activity.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <div className="space-y-4 py-4">
+                        {/* Mode Switcher */}
+                        <div className="grid grid-cols-2 gap-2 p-1 bg-gray-100 rounded-lg">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setExportMode('single');
+                                    setExportValidationError('');
+                                }}
+                                className={`flex items-center justify-center gap-1.5 py-2 text-sm font-medium rounded-md transition-all cursor-pointer ${
+                                    exportMode === 'single'
+                                        ? 'bg-white text-gray-900 shadow-sm'
+                                        : 'text-gray-600 hover:text-gray-900'
+                                }`}
+                            >
+                                <Calendar className="w-4 h-4" />
+                                Single Date
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setExportMode('range');
+                                    setExportValidationError('');
+                                }}
+                                className={`flex items-center justify-center gap-1.5 py-2 text-sm font-medium rounded-md transition-all cursor-pointer ${
+                                    exportMode === 'range'
+                                        ? 'bg-white text-gray-900 shadow-sm'
+                                        : 'text-gray-600 hover:text-gray-900'
+                                }`}
+                            >
+                                <Calendar className="w-4 h-4" />
+                                Date Range
+                            </button>
+                        </div>
+
+                        {/* Date Inputs */}
+                        {exportMode === 'single' ? (
+                            <div className="space-y-1.5">
+                                <label className="block text-sm font-medium text-gray-700">
+                                    Select Date
+                                </label>
+                                <input
+                                    type="date"
+                                    value={exportDate}
+                                    max={todayDateStr}
+                                    onChange={(e) => {
+                                        setExportDate(e.target.value);
+                                        setExportValidationError('');
+                                    }}
+                                    className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+                                />
+                            </div>
+                        ) : (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div className="space-y-1.5">
+                                    <label className="block text-sm font-medium text-gray-700">
+                                        From Date
+                                    </label>
+                                    <input
+                                        type="date"
+                                        value={exportStartDate}
+                                        max={exportEndDate || todayDateStr}
+                                        onChange={(e) => {
+                                            setExportStartDate(e.target.value);
+                                            setExportValidationError('');
+                                        }}
+                                        className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+                                    />
+                                </div>
+                                <div className="space-y-1.5">
+                                    <label className="block text-sm font-medium text-gray-700">
+                                        To Date
+                                    </label>
+                                    <input
+                                        type="date"
+                                        value={exportEndDate}
+                                        min={exportStartDate || undefined}
+                                        max={todayDateStr}
+                                        onChange={(e) => {
+                                            setExportEndDate(e.target.value);
+                                            setExportValidationError('');
+                                        }}
+                                        className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+                                    />
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Optional Status Filter */}
+                        <div className="space-y-1.5">
+                            <label className="block text-sm font-medium text-gray-700">
+                                Ticket Status (Optional)
+                            </label>
+                            <select
+                                value={exportStatus}
+                                onChange={(e) => setExportStatus(e.target.value)}
+                                className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+                            >
+                                <option value="">All Statuses</option>
+                                <option value="OPEN">Open</option>
+                                <option value="IN_PROGRESS">In Progress</option>
+                                <option value="CLOSED">Closed</option>
+                            </select>
+                        </div>
+
+                        {exportValidationError && (
+                            <p className="text-xs font-medium text-red-600">
+                                {exportValidationError}
+                            </p>
+                        )}
+                    </div>
+
+                    <DialogFooter className="gap-2 sm:gap-0">
+                        <button
+                            type="button"
+                            onClick={() => setIsExportModalOpen(false)}
+                            disabled={isExporting}
+                            className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleExport}
+                            disabled={isExporting}
+                            className="flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                            {isExporting ? (
+                                <>
+                                    <Loader2 className="w-4 h-4 animate-spin" />
+                                    Exporting...
+                                </>
+                            ) : (
+                                <>
+                                    <FileSpreadsheet className="w-4 h-4" />
+                                    Export Excel
+                                </>
+                            )}
+                        </button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </motion.header>
     );
 }

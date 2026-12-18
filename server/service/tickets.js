@@ -1897,25 +1897,48 @@ const exportTickets = async (params = {}, user) => {
   try {
     const { date, startDate, endDate, status } = params;
 
+    const toIstStart = (dateStr) =>
+      /^\d{4}-\d{2}-\d{2}$/.test(dateStr)
+        ? new Date(`${dateStr}T00:00:00.000+05:30`)
+        : new Date(dateStr);
+
+    const toIstEnd = (dateStr) =>
+      /^\d{4}-\d{2}-\d{2}$/.test(dateStr)
+        ? new Date(`${dateStr}T23:59:59.999+05:30`)
+        : new Date(dateStr);
+
     let start;
     let end;
 
     if (startDate && endDate) {
-      start = new Date(startDate);
-      end = new Date(endDate);
+      start = toIstStart(startDate);
+      end = toIstEnd(endDate);
+    } else if (startDate || date) {
+      const target = startDate || date;
+      start = toIstStart(target);
+      end = toIstEnd(target);
     } else {
       // Determine date in IST (+05:30)
-      let targetDateStr = date;
-      if (!targetDateStr) {
-        const now = new Date();
-        const istTime = new Date(now.getTime() + 5.5 * 60 * 60 * 1000);
-        const y = istTime.getUTCFullYear();
-        const m = String(istTime.getUTCMonth() + 1).padStart(2, "0");
-        const d = String(istTime.getUTCDate()).padStart(2, "0");
-        targetDateStr = `${y}-${m}-${d}`;
-      }
-      start = new Date(`${targetDateStr}T00:00:00.000+05:30`);
-      end = new Date(`${targetDateStr}T23:59:59.999+05:30`);
+      const now = new Date();
+      const istTime = new Date(now.getTime() + 5.5 * 60 * 60 * 1000);
+      const y = istTime.getUTCFullYear();
+      const m = String(istTime.getUTCMonth() + 1).padStart(2, "0");
+      const d = String(istTime.getUTCDate()).padStart(2, "0");
+      const targetDateStr = `${y}-${m}-${d}`;
+      start = toIstStart(targetDateStr);
+      end = toIstEnd(targetDateStr);
+    }
+
+    if (isNaN(start.getTime()) || isNaN(end.getTime())) {
+      const err = new Error("Invalid date or date range provided.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    if (start > end) {
+      const err = new Error("Start date cannot be after end date.");
+      err.statusCode = 400;
+      throw err;
     }
 
     const where = {

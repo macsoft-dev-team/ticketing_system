@@ -462,8 +462,8 @@ const exportTickets = async (req, res) => {
     res.status(200).json(result);
   } catch (error) {
     console.error("Error exporting tickets:", error);
-    res.status(500).json({ 
-      message: "Failed to export tickets",
+    res.status(error.statusCode || 500).json({ 
+      message: error.statusCode ? error.message : "Failed to export tickets",
       error: error.message 
     });
   }
